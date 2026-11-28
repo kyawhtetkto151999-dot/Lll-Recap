@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Myanmar Audio-Only Video Swapper</title>
+  <script src="https://unpkg.com/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+  <script src="https://unpkg.com/@ffmpeg/util@0.12.1/dist/umd/index.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body {
+      margin: 0; padding: 16px; background: #0f172a; color: #f8fafc;
+      display: flex; justify-content: center; align-items: center; min-height: 100vh;
+    }
+    .card {
+      width: 100%; max-width: 440px; background: #1e293b; border-radius: 16px;
+      padding: 20px; box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    h2 { margin: 0 0 6px; font-size: 1.25rem; color: #38bdf8; }
+    p.sub { margin: 0 0 18px; font-size: 0.88rem; color: #94a3b8; }
+    .field { margin-bottom: 14px; }
+    label { display: block; font-size: 0.9rem; font-weight: 600; margin-bottom: 6px; }
+    input[type="file"] {
+      width: 100%; padding: 10px; background: #0f172a; border: 1px dashed #475569;
+      border-radius: 10px; color: #e2e8f0; font-size: 0.9rem;
+    }
+    .option {
+      display: flex; align-items: center; gap: 8px; margin: 14px 0;
+      font-size: 0.88rem; color: #cbd5e1;
+    }
+    button {
+      width: 100%; padding: 14px; border: none; border-radius: 12px;
+      background: #0284c7; color: white; font-size: 1rem; font-weight: 700;
+      cursor: pointer; transition: background 0.2s;
+    }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    #status {
+      margin-top: 14px; font-size: 0.88rem; color: #fbbf24;
+      background: #0f172a; padding: 10px; border-radius: 8px; min-height: 40px;
+    }
+    #downloadBox { margin-top: 14px; display: none; }
+    a.dl-btn {
+      display: block; text-align: center; padding: 14px; border-radius: 12px;
+      background: #16a34a; color: white; text-decoration: none; font-weight: 700;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2>Audio-Only Video Swapper</h2>
+    <p class="sub">Original Video ရုပ်ပုံမပြောင်းဘဲ မြန်မာအသံတစ်ခုတည်း လဲလှယ်ပေးပါမည်</p>
+
+    <div class="field">
+      <label>၁။ Original Video ရွေးပါ (.mp4 / .mov)</label>
+      <input type="file" id="videoInput" accept="video/*" />
+    </div>
+
+    <div class="field">
+      <label>၂။ မြန်မာအသံဖိုင် ရွေးပါ (.mp3 / .wav / .m4a)</label>
+      <input type="file" id="audioInput" accept="audio/*" />
+    </div>
+
+    <label class="option">
+      <input type="checkbox" id="shortestCheck" />
+      <span>အသံဖိုင် ပြီးတာနဲ့ ဗီဒီယိုကို ဖြတ်မည် (Trim to audio length)</span>
+    </label>
+
+    <button id="processBtn">Audio Only ပြောင်းမည်</button>
+
+    <div id="status">အဆင်သင့်ဖြစ်ပါပြီ — ဖိုင် (၂) ခု ရွေးချယ်ပါ။</div>
+
+    <div id="downloadBox">
+      <a id="downloadLink" class="dl-btn" download="myanmar_audio_video.mp4">
+        ဗီဒီယို Download ဆွဲရန်
+      </a>
+    </div>
+  </div>
+
+  <script>
+    const { FFmpeg } = FFmpegWASM;
+    const { fetchFile } = FFmpegUtil;
+    const ffmpeg = new FFmpeg();
+
+    const statusEl = document.getElementById("status");
+    const processBtn = document.getElementById("processBtn");
+    const downloadBox = document.getElementById("downloadBox");
+    const downloadLink = document.getElementById("downloadLink");
+
+    let loaded = false;
+
+    async function loadFFmpeg() {
+      if (loaded) return;
+      statusEl.textContent = "Engine စတင်ပြင်ဆင်နေပါသည် (ပထမဆုံးအကြိမ် အနည်းငယ် စောင့်ပါ)...";
+      await ffmpeg.load({
+        coreURL: "https://unpkg.com/@ffmpeg/core@0.12.6/dist/umd/ffmpeg-core.js"
+      });
+      loaded = true;
+    }
+
+    processBtn.addEventListener("click", async () => {
+      const videoFile = document.getElementById("videoInput").files[0];
+      const audioFile = document.getElementById("audioInput").files[0];
+      const useShortest = document.getElementById("shortestCheck").checked;
+
+      if (!videoFile || !audioFile) {
+        statusEl.textContent = "Original Video နဲ့ Myanmar Audio ဖိုင် (၂) ခုလုံး ရွေးပေးပါ။";
+        return;
+      }
+
+      processBtn.disabled = true;
+      downloadBox.style.display = "none";
+
+      try {
+        await loadFFmpeg();
+
+        const videoExt = videoFile.name.split(".").pop() || "mp4";
+        const audioExt = audioFile.name.split(".").pop() || "mp3";
+        const inVideo = `input.${videoExt}`;
+        const inAudio = `audio.${audioExt}`;
+        const outVideo = `output.mp4`;
+
+        statusEl.textContent = "ဖိုင်များ ထည့်သွင်းနေပါသည်...";
+        await ffmpeg.writeFile(inVideo, await fetchFile(videoFile));
+        await ffmpeg.writeFile(inAudio, await fetchFile(audioFile));
+
+        statusEl.textContent = "Video ရုပ်ပုံကို မထိခိုက်ဘဲ အသံလဲလှယ်နေပါသည်...";
+        const args = [
+          "-i", inVideo,
+          "-i", inAudio,
+          "-map", "0:v:0",
+          "-map", "1:a:0",
+          "-c:v", "copy",
+          "-c:a", "aac",
+          "-b:a", "192k"
+        ];
+        if (useShortest) args.push("-shortest");
+        args.push(outVideo);
+
+        await ffmpeg.exec(args);
+
+        const data = await ffmpeg.readFile(outVideo);
+        const blob = new Blob([data.buffer], { type: "video/mp4" });
+        const url = URL.createObjectURL(blob);
+
+        const origName = videoFile.name.replace(/\.[^/.]+$/, "");
+        downloadLink.href = url;
+        downloadLink.download = `${origName}_mm_audio.mp4`;
+        downloadBox.style.display = "block";
+        statusEl.textContent = "ပြီးပါပြီ! အောက်က အစိမ်းရောင်ခလုတ်ကို နှိပ်ပြီး Save နိုင်ပါပြီ။";
+      } catch (err) {
+        console.error(err);
+        statusEl.textContent = "အမှားအယွင်း ဖြစ်ပွားပါသည်: " + err.message;
+      } finally {
+        processBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
